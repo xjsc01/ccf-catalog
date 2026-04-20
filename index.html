@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+</head>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-sans); }
+.wrap { padding: 1rem 0; }
+.search-bar { display: flex; gap: 8px; margin-bottom: 16px; }
+.search-bar input { flex: 1; }
+.filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.filter-btn { padding: 4px 12px; font-size: 13px; border: 0.5px solid var(--color-border-secondary); border-radius: 20px; background: transparent; color: var(--color-text-secondary); cursor: pointer; transition: all .15s; }
+.filter-btn.active { background: var(--color-background-info); color: var(--color-text-info); border-color: var(--color-border-info); }
+.stats { font-size: 13px; color: var(--color-text-secondary); margin-bottom: 12px; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+th { text-align: left; padding: 8px 10px; font-weight: 500; font-size: 12px; color: var(--color-text-secondary); border-bottom: 0.5px solid var(--color-border-tertiary); white-space: nowrap; }
+td { padding: 8px 10px; border-bottom: 0.5px solid var(--color-border-tertiary); vertical-align: top; word-break: break-word; }
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: var(--color-background-secondary); }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 500; }
+.badge-A { background: #FAECE7; color: #993C1D; }
+.badge-B { background: #E6F1FB; color: #185FA5; }
+.badge-C { background: #EAF3DE; color: #3B6D11; }
+.tag { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 11px; background: var(--color-background-secondary); color: var(--color-text-secondary); margin: 2px 2px 0 0; }
+.type-conf { background: #EEEDFE; color: #3C3489; }
+.type-jour { background: #E1F5EE; color: #085041; }
+.abbr { font-weight: 500; color: var(--color-text-primary); }
+.full { color: var(--color-text-secondary); font-size: 12px; margin-top: 2px; }
+.no-results { text-align: center; padding: 2rem; color: var(--color-text-secondary); font-size: 14px; }
+th:nth-child(1) { width: 80px; }
+th:nth-child(2) { width: 70px; }
+th:nth-child(3) { width: 130px; }
+th:nth-child(4) { width: 70px; }
+th:nth-child(5) { width: auto; }
+</style>
+
+<div class="wrap">
+<h2 class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;">CCF推荐国际学术会议和期刊查询</h2>
+<div class="search-bar">
+  <input type="text" id="q" placeholder="搜索简称、全称、领域…" oninput="render()">
+</div>
+<div class="filters">
+  <span style="font-size:13px;color:var(--color-text-secondary);align-self:center;">类型：</span>
+  <button class="filter-btn active" data-type="all" onclick="setFilter('type',this)">全部</button>
+  <button class="filter-btn" data-type="conf" onclick="setFilter('type',this)">会议</button>
+  <button class="filter-btn" data-type="jour" onclick="setFilter('type',this)">期刊</button>
+  <span style="font-size:13px;color:var(--color-text-secondary);align-self:center;margin-left:8px;">等级：</span>
+  <button class="filter-btn active" data-rank="all" onclick="setFilter('rank',this)">全部</button>
+  <button class="filter-btn" data-rank="A" onclick="setFilter('rank',this)">A类</button>
+  <button class="filter-btn" data-rank="B" onclick="setFilter('rank',this)">B类</button>
+  <button class="filter-btn" data-rank="C" onclick="setFilter('rank',this)">C类</button>
+</div>
+<div class="filters">
+  <span style="font-size:13px;color:var(--color-text-secondary);align-self:center;">领域：</span>
+  <button class="filter-btn active" data-area="all" onclick="setFilter('area',this)">全部</button>
+  <button class="filter-btn" data-area="arch" onclick="setFilter('area',this)">体系结构</button>
+  <button class="filter-btn" data-area="net" onclick="setFilter('area',this)">计算机网络</button>
+  <button class="filter-btn" data-area="sec" onclick="setFilter('area',this)">网络安全</button>
+  <button class="filter-btn" data-area="se" onclick="setFilter('area',this)">软件工程</button>
+  <button class="filter-btn" data-area="db" onclick="setFilter('area',this)">数据库</button>
+  <button class="filter-btn" data-area="theory" onclick="setFilter('area',this)">理论</button>
+  <button class="filter-btn" data-area="cg" onclick="setFilter('area',this)">图形多媒体</button>
+  <button class="filter-btn" data-area="ai" onclick="setFilter('area',this)">人工智能</button>
+  <button class="filter-btn" data-area="hci" onclick="setFilter('area',this)">人机交互</button>
+  <button class="filter-btn" data-area="cross" onclick="setFilter('area',this)">交叉综合</button>
+</div>
+<div class="stats" id="stats"></div>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>简称</th><th>等级</th><th>类型/领域</th><th>出版社</th><th>全称</th></tr></thead>
+  <tbody id="tbody"></tbody>
+</table>
+</div>
+</div>
+
+<script>
+const DATA = [
+  {s:"TOCS",f:"ACM Transactions on Computer Systems",p:"ACM",r:"A",t:"jour",a:"arch"},
+  {s:"TOS",f:"ACM Transactions on Storage",p:"ACM",r:"A",t:"jour",a:"arch"},
+  {s:"TCAD",f:"IEEE Transactions on Computer-Aided Design of Integrated Circuits and Systems",p:"IEEE",r:"A",t:"jour",a:"arch"},
+  {s:"TC",f:"IEEE Transactions on Computers",p:"IEEE",r:"A",t:"jour",a:"arch"},
+  {s:"TPDS",f:"IEEE Transactions on Parallel and Distributed Systems",p:"IEEE",r:"A",t:"jour",a:"arch"},
+  {s:"TACO",f:"ACM Transactions on Architecture and Code Optimization",p:"ACM",r:"A",t:"jour",a:"arch"},
+  {s:"TAAS",f:"ACM Transactions on Autonomous and Adaptive Systems",p:"ACM",r:"B",t:"jour",a:"arch"},
+  {s:"TODAES",f:"ACM Transactions on Design Automation of Electronic Systems",p:"ACM",r:"B",t:"jour",a:"arch"},
+  {s:"TECS",f:"ACM Transactions on Embedded Computing Systems",p:"ACM",r:"B",t:"jour",a:"arch"},
+  {s:"TRETS",f:"ACM Transactions on Reconfigurable Technology and Systems",p:"ACM",r:"B",t:"jour",a:"arch"},
+  {s:"TVLSI",f:"IEEE Transactions on Very Large Scale Integration (VLSI) Systems",p:"IEEE",r:"B",t:"jour",a:"arch"},
+  {s:"JPDC",f:"Journal of Parallel and Distributed Computing",p:"Elsevier",r:"B",t:"jour",a:"arch"},
+  {s:"JSA",f:"Journal of Systems Architecture",p:"Elsevier",r:"B",t:"jour",a:"arch"},
+  {s:"Parallel Computing",f:"Parallel Computing",p:"Elsevier",r:"B",t:"jour",a:"arch"},
+  {s:"TCC",f:"IEEE Transactions on Cloud Computing",p:"IEEE",r:"B",t:"jour",a:"arch"},
+  {s:"JETC",f:"ACM Journal on Emerging Technologies in Computing Systems",p:"ACM",r:"C",t:"jour",a:"arch"},
+  {s:"DC",f:"Distributed Computing",p:"Springer",r:"C",t:"jour",a:"arch"},
+  {s:"FGCS",f:"Future Generation Computer Systems",p:"Elsevier",r:"C",t:"jour",a:"arch"},
+  {s:"RTS",f:"Real-Time Systems",p:"Springer",r:"C",t:"jour",a:"arch"},
+  {s:"TJSC",f:"The Journal of Supercomputing",p:"Springer",r:"C",t:"jour",a:"arch"},
+  {s:"TCASI",f:"IEEE Transactions on Circuits and Systems I",p:"IEEE",r:"C",t:"jour",a:"arch"},
+  {s:"CCF-THPC",f:"CCF Transactions on High Performance Computing",p:"CCF",r:"C",t:"jour",a:"arch"},
+  {s:"TSUSC",f:"IEEE Transactions on Sustainable Computing",p:"IEEE",r:"C",t:"jour",a:"arch"},
+  {s:"PPoPP",f:"ACM SIGPLAN Symposium on Principles & Practice of Parallel Programming",p:"ACM",r:"A",t:"conf",a:"arch"},
+  {s:"FAST",f:"USENIX Conference on File and Storage Technologies",p:"USENIX",r:"A",t:"conf",a:"arch"},
+  {s:"DAC",f:"Design Automation Conference",p:"ACM",r:"A",t:"conf",a:"arch"},
+  {s:"HPCA",f:"IEEE International Symposium on High Performance Computer Architecture",p:"IEEE",r:"A",t:"conf",a:"arch"},
+  {s:"MICRO",f:"IEEE/ACM International Symposium on Microarchitecture",p:"IEEE/ACM",r:"A",t:"conf",a:"arch"},
+  {s:"SC",f:"International Conference for High Performance Computing, Networking, Storage, and Analysis",p:"IEEE",r:"A",t:"conf",a:"arch"},
+  {s:"ASPLOS",f:"International Conference on Architectural Support for Programming Languages and Operating Systems",p:"ACM",r:"A",t:"conf",a:"arch"},
+  {s:"ISCA",f:"International Symposium on Computer Architecture",p:"IEEE/ACM",r:"A",t:"conf",a:"arch"},
+  {s:"ACM SIGOPS ATC",f:"ACM SIGOPS Annual Technical Conference",p:"ACM",r:"A",t:"conf",a:"arch"},
+  {s:"EuroSys",f:"European Conference on Computer Systems",p:"ACM",r:"A",t:"conf",a:"arch"},
+  {s:"HPDC",f:"The International ACM Symposium on High-Performance Parallel and Distributed Computing",p:"IEEE",r:"A",t:"conf",a:"arch"},
+  {s:"SoCC",f:"ACM Symposium on Cloud Computing",p:"ACM",r:"B",t:"conf",a:"arch"},
+  {s:"SPAA",f:"ACM Symposium on Parallelism in Algorithms and Architectures",p:"ACM",r:"B",t:"conf",a:"arch"},
+  {s:"PODC",f:"ACM Symposium on Principles of Distributed Computing",p:"ACM",r:"B",t:"conf",a:"arch"},
+  {s:"FPGA",f:"ACM/SIGDA International Symposium on Field-Programmable Gate Arrays",p:"ACM",r:"B",t:"conf",a:"arch"},
+  {s:"CGO",f:"The International Symposium on Code Generation and Optimization",p:"IEEE/ACM",r:"B",t:"conf",a:"arch"},
+  {s:"DATE",f:"Design, Automation & Test in Europe",p:"IEEE/ACM",r:"B",t:"conf",a:"arch"},
+  {s:"HOT CHIPS",f:"Hot Chips: A Symposium on High Performance Chips",p:"IEEE",r:"B",t:"conf",a:"arch"},
+  {s:"CLUSTER",f:"IEEE International Conference on Cluster Computing",p:"IEEE",r:"B",t:"conf",a:"arch"},
+  {s:"ICCD",f:"International Conference on Computer Design",p:"IEEE",r:"B",t:"conf",a:"arch"},
+  {s:"ICCAD",f:"International Conference on Computer-Aided Design",p:"IEEE/ACM",r:"B",t:"conf",a:"arch"},
+  {s:"ICDCS",f:"IEEE International Conference on Distributed Computing Systems",p:"IEEE",r:"B",t:"conf",a:"arch"},
+  {s:"HiPEAC",f:"International Conference on High Performance and Embedded Architectures and Compilers",p:"ACM",r:"B",t:"conf",a:"arch"},
+  {s:"SIGMETRICS",f:"International Conference on Measurement and Modeling of Computer Systems",p:"ACM",r:"B",t:"conf",a:"arch"},
+  {s:"PACT",f:"International Conference on Parallel Architectures and Compilation Techniques",p:"IEEE/ACM",r:"B",t:"conf",a:"arch"},
+  {s:"ICPP",f:"International Conference on Parallel Processing",p:"ACM",r:"B",t:"conf",a:"arch"},
+  {s:"ICS",f:"International Conference on Supercomputing",p:"ACM",r:"B",t:"conf",a:"arch"},
+  {s:"VEE",f:"International Conference on Virtual Execution Environments",p:"ACM",r:"B",t:"conf",a:"arch"},
+  {s:"IPDPS",f:"IEEE International Parallel & Distributed Processing Symposium",p:"IEEE",r:"B",t:"conf",a:"arch"},
+  {s:"ITC",f:"International Test Conference",p:"IEEE",r:"B",t:"conf",a:"arch"},
+  {s:"MSST",f:"Mass Storage Systems and Technologies",p:"IEEE",r:"B",t:"conf",a:"arch"},
+  {s:"RTAS",f:"IEEE Real-Time and Embedded Technology and Applications Symposium",p:"IEEE",r:"B",t:"conf",a:"arch"},
+  {s:"Euro-Par",f:"European Conference on Parallel and Distributed Computing",p:"Springer",r:"B",t:"conf",a:"arch"},
+  {s:"ISCAS",f:"IEEE International Symposium on Circuits and Systems",p:"IEEE",r:"B",t:"conf",a:"arch"},
+  {s:"CF",f:"ACM International Conference on Computing Frontiers",p:"ACM",r:"C",t:"conf",a:"arch"},
+  {s:"SYSTOR",f:"ACM International Systems and Storage Conference",p:"ACM",r:"C",t:"conf",a:"arch"},
+  {s:"NOCS",f:"ACM/IEEE International Symposium on Networks-on-Chip",p:"IEEE/ACM",r:"C",t:"conf",a:"arch"},
+  {s:"ASAP",f:"IEEE International Conference on Application-Specific Systems, Architectures, and Processors",p:"IEEE",r:"C",t:"conf",a:"arch"},
+  {s:"ASP-DAC",f:"Asia and South Pacific Design Automation Conference",p:"IEEE/ACM",r:"C",t:"conf",a:"arch"},
+  {s:"ETS",f:"IEEE European Test Symposium",p:"IEEE",r:"C",t:"conf",a:"arch"},
+  {s:"FPL",f:"International Conference on Field-Programmable Logic and Applications",p:"IEEE",r:"C",t:"conf",a:"arch"},
+  {s:"FCCM",f:"IEEE Symposium on Field-Programmable Custom Computing Machines",p:"IEEE",r:"C",t:"conf",a:"arch"},
+  {s:"GLSVLSI",f:"Great Lakes Symposium on VLSI",p:"IEEE/ACM",r:"C",t:"conf",a:"arch"},
+  {s:"HPCC",f:"IEEE International Conference on High Performance Computing and Communications",p:"IEEE",r:"C",t:"conf",a:"arch"},
+  {s:"HiPC",f:"IEEE International Conference on High Performance Computing, Data and Analytics",p:"IEEE/ACM",r:"C",t:"conf",a:"arch"},
+  {s:"CCGRID",f:"IEEE/ACM International Symposium on Cluster, Cloud and Grid Computing",p:"IEEE/ACM",r:"C",t:"conf",a:"arch"},
+  {s:"ICA3PP",f:"International Conference on Algorithms and Architectures for Parallel Processing",p:"IEEE",r:"C",t:"conf",a:"arch"},
+  {s:"ICPADS",f:"International Conference on Parallel and Distributed Systems",p:"IEEE",r:"C",t:"conf",a:"arch"},
+  {s:"ISLPED",f:"International Symposium on Low Power Electronics and Design",p:"IEEE/ACM",r:"C",t:"conf",a:"arch"},
+  {s:"ISPD",f:"International Symposium on Physical Design",p:"ACM",r:"C",t:"conf",a:"arch"},
+  {s:"SEC",f:"ACM/IEEE Symposium on Edge Computing",p:"IEEE/ACM",r:"C",t:"conf",a:"arch"},
+  {s:"HotStorage",f:"HotStorage",p:"USENIX",r:"C",t:"conf",a:"arch"},
+  {s:"JSAC",f:"IEEE Journal on Selected Areas in Communications",p:"IEEE",r:"A",t:"jour",a:"net"},
+  {s:"TMC",f:"IEEE Transactions on Mobile Computing",p:"IEEE",r:"A",t:"jour",a:"net"},
+  {s:"TON",f:"IEEE Transactions on Networking",p:"IEEE",r:"A",t:"jour",a:"net"},
+  {s:"TOIT",f:"ACM Transactions on Internet Technology",p:"ACM",r:"B",t:"jour",a:"net"},
+  {s:"TOMM",f:"ACM Transactions on Multimedia Computing, Communications and Applications",p:"ACM",r:"B",t:"jour",a:"net"},
+  {s:"TOSN",f:"ACM Transactions on Sensor Networks",p:"ACM",r:"B",t:"jour",a:"net"},
+  {s:"CN",f:"Computer Networks",p:"Elsevier",r:"B",t:"jour",a:"net"},
+  {s:"TCOM",f:"IEEE Transactions on Communications",p:"IEEE",r:"B",t:"jour",a:"net"},
+  {s:"TWC",f:"IEEE Transactions on Wireless Communications",p:"IEEE",r:"B",t:"jour",a:"net"},
+  {s:"TNSM",f:"IEEE Transactions on Network and Service Management",p:"IEEE",r:"C",t:"jour",a:"net"},
+  {s:"JNCA",f:"Journal of Network and Computer Applications",p:"Elsevier",r:"C",t:"jour",a:"net"},
+  {s:"IOT",f:"IEEE Internet of Things Journal",p:"IEEE",r:"C",t:"jour",a:"net"},
+  {s:"TIOT",f:"ACM Transactions on Internet of Things",p:"ACM",r:"C",t:"jour",a:"net"},
+  {s:"SIGCOMM",f:"ACM International Conference on Applications, Technologies, Architectures, and Protocols for Computer Communication",p:"ACM",r:"A",t:"conf",a:"net"},
+  {s:"MobiCom",f:"ACM International Conference on Mobile Computing and Networking",p:"ACM",r:"A",t:"conf",a:"net"},
+  {s:"INFOCOM",f:"IEEE International Conference on Computer Communications",p:"IEEE",r:"A",t:"conf",a:"net"},
+  {s:"NSDI",f:"Symposium on Network System Design and Implementation",p:"USENIX",r:"A",t:"conf",a:"net"},
+  {s:"SenSys",f:"ACM Conference on Embedded Networked Sensor Systems",p:"ACM",r:"B",t:"conf",a:"net"},
+  {s:"CoNEXT",f:"ACM International Conference on Emerging Networking Experiments and Technologies",p:"ACM",r:"B",t:"conf",a:"net"},
+  {s:"MobiSys",f:"ACM International Conference on Mobile Systems, Applications, and Services",p:"ACM",r:"B",t:"conf",a:"net"},
+  {s:"ICNP",f:"IEEE International Conference on Network Protocols",p:"IEEE",r:"B",t:"conf",a:"net"},
+  {s:"MobiHoc",f:"International Symposium on Theory, Algorithmic Foundations, and Protocol Design for Mobile Networks",p:"IEEE/ACM",r:"B",t:"conf",a:"net"},
+  {s:"IWQoS",f:"IEEE/ACM International Workshop on Quality of Service",p:"IEEE",r:"B",t:"conf",a:"net"},
+  {s:"IMC",f:"ACM Internet Measurement Conference",p:"ACM/USENIX",r:"B",t:"conf",a:"net"},
+  {s:"GLOBECOM",f:"IEEE Global Communications Conference",p:"IEEE",r:"C",t:"conf",a:"net"},
+  {s:"ICC",f:"IEEE International Conference on Communications",p:"IEEE",r:"C",t:"conf",a:"net"},
+  {s:"ICCCN",f:"IEEE International Conference on Computer Communications and Networks",p:"IEEE",r:"C",t:"conf",a:"net"},
+  {s:"WCNC",f:"IEEE Wireless Communications and Networking Conference",p:"IEEE",r:"C",t:"conf",a:"net"},
+  {s:"HotNets",f:"ACM The Workshop on Hot Topics in Networks",p:"ACM",r:"C",t:"conf",a:"net"},
+  {s:"APNet",f:"Asia-Pacific Workshop on Networking",p:"ACM",r:"C",t:"conf",a:"net"},
+  {s:"TDSC",f:"IEEE Transactions on Dependable and Secure Computing",p:"IEEE",r:"A",t:"jour",a:"sec"},
+  {s:"TIFS",f:"IEEE Transactions on Information Forensics and Security",p:"IEEE",r:"A",t:"jour",a:"sec"},
+  {s:"Journal of Cryptology",f:"Journal of Cryptology",p:"Springer",r:"A",t:"jour",a:"sec"},
+  {s:"TOPS",f:"ACM Transactions on Privacy and Security",p:"ACM",r:"B",t:"jour",a:"sec"},
+  {s:"JCS",f:"Journal of Computer Security",p:"IOS Press",r:"B",t:"jour",a:"sec"},
+  {s:"Cybersecurity",f:"Cybersecurity",p:"Springer",r:"B",t:"jour",a:"sec"},
+  {s:"CCS",f:"ACM Conference on Computer and Communications Security",p:"ACM",r:"A",t:"conf",a:"sec"},
+  {s:"EUROCRYPT",f:"International Conference on the Theory and Applications of Cryptographic Techniques",p:"Springer",r:"A",t:"conf",a:"sec"},
+  {s:"S&P",f:"IEEE Symposium on Security and Privacy",p:"IEEE",r:"A",t:"conf",a:"sec"},
+  {s:"CRYPTO",f:"International Cryptology Conference",p:"Springer",r:"A",t:"conf",a:"sec"},
+  {s:"USENIX Security",f:"USENIX Security Symposium",p:"USENIX",r:"A",t:"conf",a:"sec"},
+  {s:"NDSS",f:"Network and Distributed System Security Symposium",p:"ISOC",r:"A",t:"conf",a:"sec"},
+  {s:"ACSAC",f:"Annual Computer Security Applications Conference",p:"IEEE",r:"B",t:"conf",a:"sec"},
+  {s:"ASIACRYPT",f:"Annual International Conference on the Theory and Application of Cryptology and Information Security",p:"Springer",r:"B",t:"conf",a:"sec"},
+  {s:"ESORICS",f:"European Symposium on Research in Computer Security",p:"Springer",r:"B",t:"conf",a:"sec"},
+  {s:"FSE",f:"Fast Software Encryption",p:"Springer",r:"B",t:"conf",a:"sec"},
+  {s:"CHES",f:"International Conference on Cryptographic Hardware and Embedded Systems",p:"Springer",r:"B",t:"conf",a:"sec"},
+  {s:"DSN",f:"International Conference on Dependable Systems and Networks",p:"IEEE/IFIP",r:"B",t:"conf",a:"sec"},
+  {s:"RAID",f:"International Symposium on Recent Advances in Intrusion Detection",p:"Springer",r:"B",t:"conf",a:"sec"},
+  {s:"PKC",f:"International Workshop on Practice and Theory in Public Key Cryptography",p:"Springer",r:"B",t:"conf",a:"sec"},
+  {s:"TCC",f:"Theory of Cryptography Conference",p:"Springer",r:"B",t:"conf",a:"sec"},
+  {s:"AsiaCCS",f:"ACM Asia Conference on Computer and Communications Security",p:"ACM",r:"C",t:"conf",a:"sec"},
+  {s:"ACNS",f:"International Conference on Applied Cryptography and Network Security",p:"Springer",r:"C",t:"conf",a:"sec"},
+  {s:"EuroS&P",f:"IEEE European Symposium on Security and Privacy",p:"IEEE",r:"C",t:"conf",a:"sec"},
+  {s:"PETS",f:"Privacy Enhancing Technologies Symposium",p:"Springer",r:"C",t:"conf",a:"sec"},
+  {s:"FC",f:"Financial Cryptography and Data Security",p:"Springer",r:"C",t:"conf",a:"sec"},
+  {s:"TOPLAS",f:"ACM Transactions on Programming Languages and Systems",p:"ACM",r:"A",t:"jour",a:"se"},
+  {s:"TOSEM",f:"ACM Transactions on Software Engineering and Methodology",p:"ACM",r:"A",t:"jour",a:"se"},
+  {s:"TSE",f:"IEEE Transactions on Software Engineering",p:"IEEE",r:"A",t:"jour",a:"se"},
+  {s:"TSC",f:"IEEE Transactions on Services Computing",p:"IEEE",r:"A",t:"jour",a:"se"},
+  {s:"ASE",f:"Automated Software Engineering",p:"Springer",r:"B",t:"jour",a:"se"},
+  {s:"ESE",f:"Empirical Software Engineering",p:"Springer",r:"B",t:"jour",a:"se"},
+  {s:"IST",f:"Information and Software Technology",p:"Elsevier",r:"B",t:"jour",a:"se"},
+  {s:"JSS",f:"Journal of Systems and Software",p:"Elsevier",r:"B",t:"jour",a:"se"},
+  {s:"SoSyM",f:"Software and Systems Modeling",p:"Springer",r:"B",t:"jour",a:"se"},
+  {s:"PACM PL",f:"Proceedings of the ACM on Programming Languages",p:"ACM",r:"C",t:"jour",a:"se"},
+  {s:"PLDI",f:"ACM SIGPLAN Conference on Programming Language Design and Implementation",p:"ACM",r:"A",t:"conf",a:"se"},
+  {s:"POPL",f:"ACM SIGPLAN-SIGACT Symposium on Principles of Programming Languages",p:"ACM",r:"A",t:"conf",a:"se"},
+  {s:"FSE",f:"ACM International Conference on the Foundations of Software Engineering",p:"ACM",r:"A",t:"conf",a:"se"},
+  {s:"SOSP",f:"ACM Symposium on Operating Systems Principles",p:"ACM",r:"A",t:"conf",a:"se"},
+  {s:"OOPSLA",f:"Conference on Object-Oriented Programming Systems, Languages, and Applications",p:"ACM",r:"A",t:"conf",a:"se"},
+  {s:"ASE",f:"International Conference on Automated Software Engineering",p:"IEEE/ACM",r:"A",t:"conf",a:"se"},
+  {s:"ICSE",f:"International Conference on Software Engineering",p:"IEEE/ACM",r:"A",t:"conf",a:"se"},
+  {s:"ISSTA",f:"International Symposium on Software Testing and Analysis",p:"ACM",r:"A",t:"conf",a:"se"},
+  {s:"OSDI",f:"USENIX Symposium on Operating Systems Design and Implementation",p:"USENIX",r:"A",t:"conf",a:"se"},
+  {s:"FM",f:"International Symposium on Formal Methods",p:"FME",r:"A",t:"conf",a:"se"},
+  {s:"ECOOP",f:"European Conference on Object-Oriented Programming",p:"AITO",r:"B",t:"conf",a:"se"},
+  {s:"ICPC",f:"IEEE International Conference on Program Comprehension",p:"IEEE",r:"B",t:"conf",a:"se"},
+  {s:"ICFP",f:"ACM SIGPLAN International Conference on Function Programming",p:"ACM",r:"B",t:"conf",a:"se"},
+  {s:"MoDELS",f:"ACM/IEEE International Conference on Model Driven Engineering Languages and Systems",p:"IEEE/ACM",r:"B",t:"conf",a:"se"},
+  {s:"SANER",f:"IEEE International Conference on Software Analysis, Evolution, and Reengineering",p:"IEEE",r:"B",t:"conf",a:"se"},
+  {s:"ICSME",f:"International Conference on Software Maintenance and Evolution",p:"IEEE",r:"B",t:"conf",a:"se"},
+  {s:"ICWS",f:"IEEE International Conference on Web Services",p:"IEEE",r:"B",t:"conf",a:"se"},
+  {s:"Middleware",f:"International Middleware Conference",p:"ACM/IFIP/USENIX",r:"B",t:"conf",a:"se"},
+  {s:"ISSRE",f:"IEEE International Symposium on Software Reliability Engineering",p:"IEEE",r:"B",t:"conf",a:"se"},
+  {s:"CC",f:"International Conference on Compiler Construction",p:"ACM",r:"B",t:"conf",a:"se"},
+  {s:"MSR",f:"Mining Software Repositories",p:"IEEE/ACM",r:"C",t:"conf",a:"se"},
+  {s:"ICST",f:"IEEE International Conference on Software Testing, Verification and Validation",p:"IEEE",r:"C",t:"conf",a:"se"},
+  {s:"TODS",f:"ACM Transactions on Database Systems",p:"ACM",r:"A",t:"jour",a:"db"},
+  {s:"TOIS",f:"ACM Transactions on Information Systems",p:"ACM",r:"A",t:"jour",a:"db"},
+  {s:"TKDE",f:"IEEE Transactions on Knowledge and Data Engineering",p:"IEEE",r:"A",t:"jour",a:"db"},
+  {s:"VLDBJ",f:"The VLDB Journal",p:"Springer",r:"A",t:"jour",a:"db"},
+  {s:"TKDD",f:"ACM Transactions on Knowledge Discovery from Data",p:"ACM",r:"B",t:"jour",a:"db"},
+  {s:"DMKD",f:"Data Mining and Knowledge Discovery",p:"Springer",r:"B",t:"jour",a:"db"},
+  {s:"IPM",f:"Information Processing and Management",p:"Elsevier",r:"B",t:"jour",a:"db"},
+  {s:"Information Sciences",f:"Information Sciences",p:"Elsevier",r:"B",t:"jour",a:"db"},
+  {s:"KAIS",f:"Knowledge and Information Systems",p:"Springer",r:"B",t:"jour",a:"db"},
+  {s:"DSE",f:"Data Science and Engineering",p:"CCF/Springer",r:"B",t:"jour",a:"db"},
+  {s:"TIST",f:"ACM Transactions on Intelligent Systems and Technology",p:"ACM",r:"C",t:"jour",a:"db"},
+  {s:"TORS",f:"ACM Transactions on Recommender Systems",p:"ACM",r:"C",t:"jour",a:"db"},
+  {s:"SIGMOD",f:"ACM SIGMOD Conference",p:"ACM",r:"A",t:"conf",a:"db"},
+  {s:"SIGKDD",f:"ACM SIGKDD Conference on Knowledge Discovery and Data Mining",p:"ACM",r:"A",t:"conf",a:"db"},
+  {s:"ICDE",f:"IEEE International Conference on Data Engineering",p:"IEEE",r:"A",t:"conf",a:"db"},
+  {s:"SIGIR",f:"International ACM SIGIR Conference on Research and Development in Information Retrieval",p:"ACM",r:"A",t:"conf",a:"db"},
+  {s:"VLDB",f:"International Conference on Very Large Data Bases",p:"ACM",r:"A",t:"conf",a:"db"},
+  {s:"CIKM",f:"ACM International Conference on Information and Knowledge Management",p:"ACM",r:"B",t:"conf",a:"db"},
+  {s:"WSDM",f:"ACM International Conference on Web Search and Data Mining",p:"ACM",r:"B",t:"conf",a:"db"},
+  {s:"PODS",f:"ACM SIGMOD-SIGACT-SIGAI Symposium on Principles of Database Systems",p:"ACM",r:"B",t:"conf",a:"db"},
+  {s:"DASFAA",f:"International Conference on Database Systems for Advanced Applications",p:"Springer",r:"B",t:"conf",a:"db"},
+  {s:"ECML-PKDD",f:"European Conference on Machine Learning and Principles and Practice of Knowledge Discovery in Databases",p:"Springer",r:"B",t:"conf",a:"db"},
+  {s:"ICDM",f:"IEEE International Conference on Data Mining",p:"IEEE",r:"B",t:"conf",a:"db"},
+  {s:"EDBT",f:"International Conference on Extending Database Technology",p:"Springer",r:"B",t:"conf",a:"db"},
+  {s:"SDM",f:"SIAM International Conference on Data Mining",p:"SIAM",r:"B",t:"conf",a:"db"},
+  {s:"RecSys",f:"ACM Conference on Recommender Systems",p:"ACM",r:"B",t:"conf",a:"db"},
+  {s:"PAKDD",f:"Pacific-Asia Conference on Knowledge Discovery and Data Mining",p:"Springer",r:"C",t:"conf",a:"db"},
+  {s:"SSDBM",f:"International Conference on Scientific and Statistical Database Management",p:"IEEE",r:"C",t:"conf",a:"db"},
+  {s:"TIT",f:"IEEE Transactions on Information Theory",p:"IEEE",r:"A",t:"jour",a:"theory"},
+  {s:"IANDC",f:"Information and Computation",p:"Elsevier",r:"A",t:"jour",a:"theory"},
+  {s:"SICOMP",f:"SIAM Journal on Computing",p:"SIAM",r:"A",t:"jour",a:"theory"},
+  {s:"TALG",f:"ACM Transactions on Algorithms",p:"ACM",r:"B",t:"jour",a:"theory"},
+  {s:"TOCL",f:"ACM Transactions on Computational Logic",p:"ACM",r:"B",t:"jour",a:"theory"},
+  {s:"Algorithmica",f:"Algorithmica",p:"Springer",r:"B",t:"jour",a:"theory"},
+  {s:"TCS",f:"Theoretical Computer Science",p:"Elsevier",r:"B",t:"jour",a:"theory"},
+  {s:"STOC",f:"ACM Symposium on the Theory of Computing",p:"ACM",r:"A",t:"conf",a:"theory"},
+  {s:"SODA",f:"ACM-SIAM Symposium on Discrete Algorithms",p:"SIAM",r:"A",t:"conf",a:"theory"},
+  {s:"CAV",f:"International Conference on Computer Aided Verification",p:"Springer",r:"A",t:"conf",a:"theory"},
+  {s:"FOCS",f:"IEEE Annual Symposium on Foundations of Computer Science",p:"IEEE",r:"A",t:"conf",a:"theory"},
+  {s:"LICS",f:"ACM/IEEE Symposium on Logic in Computer Science",p:"IEEE",r:"A",t:"conf",a:"theory"},
+  {s:"ESA",f:"European Symposium on Algorithms",p:"Springer",r:"B",t:"conf",a:"theory"},
+  {s:"ICALP",f:"International Colloquium on Automata, Languages and Programming",p:"Springer",r:"B",t:"conf",a:"theory"},
+  {s:"CONCUR",f:"International Conference on Concurrency Theory",p:"Springer",r:"B",t:"conf",a:"theory"},
+  {s:"SAT",f:"International Conference on Theory and Applications of Satisfiability Testing",p:"Springer",r:"B",t:"conf",a:"theory"},
+  {s:"COCOON",f:"International Computing and Combinatorics Conference",p:"Springer",r:"B",t:"conf",a:"theory"},
+  {s:"FMCAD",f:"Formal Methods in Computer-Aided Design",p:"ACM",r:"B",t:"conf",a:"theory"},
+  {s:"TOG",f:"ACM Transactions on Graphics",p:"ACM",r:"A",t:"jour",a:"cg"},
+  {s:"TIP",f:"IEEE Transactions on Image Processing",p:"IEEE",r:"A",t:"jour",a:"cg"},
+  {s:"TVCG",f:"IEEE Transactions on Visualization and Computer Graphics",p:"IEEE",r:"A",t:"jour",a:"cg"},
+  {s:"TMM",f:"IEEE Transactions on Multimedia",p:"IEEE",r:"A",t:"jour",a:"cg"},
+  {s:"CGF",f:"Computer Graphics Forum",p:"Wiley",r:"B",t:"jour",a:"cg"},
+  {s:"CAD",f:"Computer-Aided Design",p:"Elsevier",r:"B",t:"jour",a:"cg"},
+  {s:"TCSVT",f:"IEEE Transactions on Circuits and Systems for Video Technology",p:"IEEE",r:"B",t:"jour",a:"cg"},
+  {s:"CVMJ",f:"Computational Visual Media",p:"清华大学/IEEE",r:"B",t:"jour",a:"cg"},
+  {s:"ACM MM",f:"ACM International Conference on Multimedia",p:"ACM",r:"A",t:"conf",a:"cg"},
+  {s:"SIGGRAPH",f:"ACM Special Interest Group on Computer Graphics",p:"ACM",r:"A",t:"conf",a:"cg"},
+  {s:"VR",f:"IEEE Conference on Virtual Reality and 3D User Interfaces",p:"IEEE",r:"A",t:"conf",a:"cg"},
+  {s:"IEEE VIS",f:"IEEE Visualization Conference",p:"IEEE",r:"A",t:"conf",a:"cg"},
+  {s:"ICMR",f:"ACM SIGMM International Conference on Multimedia Retrieval",p:"ACM",r:"B",t:"conf",a:"cg"},
+  {s:"Eurographics",f:"Annual Conference of the European Association for Computer Graphics",p:"Wiley",r:"B",t:"conf",a:"cg"},
+  {s:"EuroVis",f:"Eurographics Conference on Visualization",p:"ACM",r:"B",t:"conf",a:"cg"},
+  {s:"ICASSP",f:"IEEE International Conference on Acoustics, Speech and Signal Processing",p:"IEEE",r:"B",t:"conf",a:"cg"},
+  {s:"ICME",f:"IEEE International Conference on Multimedia & Expo",p:"IEEE",r:"B",t:"conf",a:"cg"},
+  {s:"ISMAR",f:"International Symposium on Mixed and Augmented Reality",p:"IEEE/ACM",r:"B",t:"conf",a:"cg"},
+  {s:"INTERSPEECH",f:"Conference of the International Speech Communication Association",p:"ISCA",r:"B",t:"conf",a:"cg"},
+  {s:"ICIP",f:"IEEE International Conference on Image Processing",p:"IEEE",r:"C",t:"conf",a:"cg"},
+  {s:"3DV",f:"International Conference on 3D Vision",p:"IEEE",r:"C",t:"conf",a:"cg"},
+  {s:"PRCV",f:"Chinese Conference on Pattern Recognition and Computer Vision",p:"Springer",r:"C",t:"conf",a:"cg"},
+  {s:"AI",f:"Artificial Intelligence",p:"Elsevier",r:"A",t:"jour",a:"ai"},
+  {s:"TPAMI",f:"IEEE Transactions on Pattern Analysis and Machine Intelligence",p:"IEEE",r:"A",t:"jour",a:"ai"},
+  {s:"IJCV",f:"International Journal of Computer Vision",p:"Springer",r:"A",t:"jour",a:"ai"},
+  {s:"JMLR",f:"Journal of Machine Learning Research",p:"MIT Press",r:"A",t:"jour",a:"ai"},
+  {s:"Computational Linguistics",f:"Computational Linguistics",p:"MIT Press",r:"B",t:"jour",a:"ai"},
+  {s:"CVIU",f:"Computer Vision and Image Understanding",p:"Elsevier",r:"B",t:"jour",a:"ai"},
+  {s:"TEC",f:"IEEE Transactions on Evolutionary Computation",p:"IEEE",r:"B",t:"jour",a:"ai"},
+  {s:"TFS",f:"IEEE Transactions on Fuzzy Systems",p:"IEEE",r:"B",t:"jour",a:"ai"},
+  {s:"TNNLS",f:"IEEE Transactions on Neural Networks and Learning Systems",p:"IEEE",r:"B",t:"jour",a:"ai"},
+  {s:"JAIR",f:"Journal of Artificial Intelligence Research",p:"AAAI",r:"B",t:"jour",a:"ai"},
+  {s:"Machine Learning",f:"Machine Learning",p:"Springer",r:"B",t:"jour",a:"ai"},
+  {s:"Neural Networks",f:"Neural Networks",p:"Elsevier",r:"B",t:"jour",a:"ai"},
+  {s:"PR",f:"Pattern Recognition",p:"Elsevier",r:"B",t:"jour",a:"ai"},
+  {s:"TACL",f:"Transactions of the Association for Computational Linguistics",p:"ACL",r:"B",t:"jour",a:"ai"},
+  {s:"KBS",f:"Knowledge-Based Systems",p:"Elsevier",r:"C",t:"jour",a:"ai"},
+  {s:"Neurocomputing",f:"Neurocomputing",p:"Elsevier",r:"C",t:"jour",a:"ai"},
+  {s:"PRL",f:"Pattern Recognition Letters",p:"Elsevier",r:"C",t:"jour",a:"ai"},
+  {s:"AAAI",f:"AAAI Conference on Artificial Intelligence",p:"AAAI",r:"A",t:"conf",a:"ai"},
+  {s:"NeurIPS",f:"Conference on Neural Information Processing Systems",p:"MIT Press",r:"A",t:"conf",a:"ai"},
+  {s:"ACL",f:"Annual Meeting of the Association for Computational Linguistics",p:"ACL",r:"A",t:"conf",a:"ai"},
+  {s:"CVPR",f:"IEEE/CVF Computer Vision and Pattern Recognition Conference",p:"IEEE",r:"A",t:"conf",a:"ai"},
+  {s:"ICCV",f:"International Conference on Computer Vision",p:"IEEE",r:"A",t:"conf",a:"ai"},
+  {s:"ICML",f:"International Conference on Machine Learning",p:"ACM",r:"A",t:"conf",a:"ai"},
+  {s:"ICLR",f:"International Conference on Learning Representations",p:"OpenReview",r:"A",t:"conf",a:"ai"},
+  {s:"COLT",f:"Annual Conference on Computational Learning Theory",p:"Springer",r:"B",t:"conf",a:"ai"},
+  {s:"EMNLP",f:"Conference on Empirical Methods in Natural Language Processing",p:"ACL",r:"B",t:"conf",a:"ai"},
+  {s:"ECAI",f:"European Conference on Artificial Intelligence",p:"IOS Press",r:"B",t:"conf",a:"ai"},
+  {s:"ECCV",f:"European Conference on Computer Vision",p:"Springer",r:"B",t:"conf",a:"ai"},
+  {s:"ICRA",f:"IEEE International Conference on Robotics and Automation",p:"IEEE",r:"B",t:"conf",a:"ai"},
+  {s:"UAI",f:"Conference on Uncertainty in Artificial Intelligence",p:"AUAI",r:"B",t:"conf",a:"ai"},
+  {s:"AAMAS",f:"International Joint Conference on Autonomous Agents and Multi-agent Systems",p:"Springer",r:"B",t:"conf",a:"ai"},
+  {s:"NAACL",f:"North American Chapter of the Association for Computational Linguistics",p:"ACL",r:"B",t:"conf",a:"ai"},
+  {s:"IJCAI",f:"International Joint Conference on Artificial Intelligence",p:"Morgan Kaufmann",r:"B",t:"conf",a:"ai"},
+  {s:"AISTATS",f:"International Conference on Artificial Intelligence and Statistics",p:"JMLR",r:"C",t:"conf",a:"ai"},
+  {s:"ACCV",f:"Asian Conference on Computer Vision",p:"Springer",r:"C",t:"conf",a:"ai"},
+  {s:"ACML",f:"Asian Conference on Machine Learning",p:"JMLR",r:"C",t:"conf",a:"ai"},
+  {s:"BMVC",f:"British Machine Vision Conference",p:"BMVA",r:"C",t:"conf",a:"ai"},
+  {s:"NLPCC",f:"CCF International Conference on Natural Language Processing and Chinese Computing",p:"Springer",r:"C",t:"conf",a:"ai"},
+  {s:"GECCO",f:"Genetic and Evolutionary Computation Conference",p:"ACM",r:"C",t:"conf",a:"ai"},
+  {s:"IROS",f:"IEEE/RSJ International Conference on Intelligent Robots and Systems",p:"IEEE",r:"C",t:"conf",a:"ai"},
+  {s:"ICPR",f:"International Conference on Pattern Recognition",p:"IEEE",r:"C",t:"conf",a:"ai"},
+  {s:"IJCNN",f:"International Joint Conference on Neural Networks",p:"IEEE",r:"C",t:"conf",a:"ai"},
+  {s:"TOCHI",f:"ACM Transactions on Computer-Human Interaction",p:"ACM",r:"A",t:"jour",a:"hci"},
+  {s:"IJHCS",f:"International Journal of Human-Computer Studies",p:"Elsevier",r:"A",t:"jour",a:"hci"},
+  {s:"CSCW",f:"Computer Supported Cooperative Work",p:"Springer",r:"B",t:"jour",a:"hci"},
+  {s:"HCI",f:"Human-Computer Interaction",p:"Taylor & Francis",r:"B",t:"jour",a:"hci"},
+  {s:"TSMC",f:"IEEE Transactions on Systems, Man, and Cybernetics: Systems",p:"IEEE",r:"B",t:"jour",a:"hci"},
+  {s:"CCF TPCI",f:"CCF Transactions on Pervasive Computing and Interaction",p:"CCF/Springer",r:"B",t:"jour",a:"hci"},
+  {s:"CSCW",f:"ACM Conference On Computer-Supported Cooperative Work And Social Computing",p:"ACM",r:"A",t:"conf",a:"hci"},
+  {s:"CHI",f:"ACM Conference on Human Factors in Computing Systems",p:"ACM",r:"A",t:"conf",a:"hci"},
+  {s:"UbiComp",f:"ACM International Joint Conference on Pervasive and Ubiquitous Computing",p:"ACM",r:"A",t:"conf",a:"hci"},
+  {s:"UIST",f:"ACM Symposium on User Interface Software and Technology",p:"ACM",r:"A",t:"conf",a:"hci"},
+  {s:"IUI",f:"ACM International Conference on Intelligent User Interfaces",p:"ACM",r:"B",t:"conf",a:"hci"},
+  {s:"PERCOM",f:"IEEE International Conference on Pervasive Computing and Communications",p:"IEEE",r:"B",t:"conf",a:"hci"},
+  {s:"MobileHCI",f:"ACM International Conference on Mobile Human-Computer Interaction",p:"ACM",r:"B",t:"conf",a:"hci"},
+  {s:"ICWSM",f:"The International AAAI Conference on Web and Social Media",p:"AAAI",r:"B",t:"conf",a:"hci"},
+  {s:"JACM",f:"Journal of the ACM",p:"ACM",r:"A",t:"jour",a:"cross"},
+  {s:"Proc. IEEE",f:"Proceedings of the IEEE",p:"IEEE",r:"A",t:"jour",a:"cross"},
+  {s:"SCIS",f:"Science China Information Sciences",p:"Springer",r:"A",t:"jour",a:"cross"},
+  {s:"Bioinformatics",f:"Bioinformatics",p:"Oxford",r:"A",t:"jour",a:"cross"},
+  {s:"TITS",f:"IEEE Transactions on Intelligent Transportation Systems",p:"IEEE",r:"B",t:"jour",a:"cross"},
+  {s:"TMI",f:"IEEE Transactions on Medical Imaging",p:"IEEE",r:"B",t:"jour",a:"cross"},
+  {s:"TR",f:"IEEE Transactions on Robotics",p:"IEEE",r:"B",t:"jour",a:"cross"},
+  {s:"JCST",f:"Journal of Computer Science and Technology",p:"Springer",r:"B",t:"jour",a:"cross"},
+  {s:"WWW",f:"World Wide Web",p:"Springer",r:"B",t:"jour",a:"cross"},
+  {s:"FCS",f:"Frontiers of Computer Science",p:"Springer",r:"B",t:"jour",a:"cross"},
+  {s:"TBD",f:"IEEE Transactions on Big Data",p:"IEEE",r:"C",t:"jour",a:"cross"},
+  {s:"TII",f:"IEEE Transactions on Industrial Informatics",p:"IEEE",r:"C",t:"jour",a:"cross"},
+  {s:"TCSS",f:"IEEE Transactions on Computational Social Systems",p:"IEEE",r:"C",t:"jour",a:"cross"},
+  {s:"WWW",f:"The Web Conference",p:"ACM",r:"A",t:"conf",a:"cross"},
+  {s:"RTSS",f:"IEEE Real-Time Systems Symposium",p:"IEEE",r:"A",t:"conf",a:"cross"},
+  {s:"BIBM",f:"IEEE International Conference on Bioinformatics and Biomedicine",p:"IEEE",r:"B",t:"conf",a:"cross"},
+  {s:"EMSOFT",f:"International Conference on Embedded Software",p:"IEEE/ACM/IFIP",r:"B",t:"conf",a:"cross"},
+  {s:"MICCAI",f:"International Conference on Medical Image Computing and Computer-Assisted Intervention",p:"Springer",r:"B",t:"conf",a:"cross"},
+  {s:"WINE",f:"Conference on Web and Internet Economics",p:"Springer",r:"B",t:"conf",a:"cross"},
+  {s:"IEEE BigData",f:"IEEE International Conference on Big Data",p:"IEEE",r:"C",t:"conf",a:"cross"},
+  {s:"IEEE CLOUD",f:"IEEE International Conference on Cloud Computing",p:"IEEE",r:"C",t:"conf",a:"cross"},
+  {s:"SMC",f:"IEEE International Conference on Systems, Man, and Cybernetics",p:"IEEE",r:"C",t:"conf",a:"cross"},
+];
+
+const AREA_LABELS = {arch:"体系结构",net:"计算机网络",sec:"网络安全",se:"软件工程",db:"数据库",theory:"理论",cg:"图形多媒体",ai:"人工智能",hci:"人机交互",cross:"交叉综合"};
+let filters = {type:"all", rank:"all", area:"all"};
+
+function setFilter(key, btn) {
+  filters[key] = btn.dataset[key];
+  document.querySelectorAll(`[data-${key}]`).forEach(b => b.classList.toggle('active', b === btn));
+  render();
+}
+
+function render() {
+  const q = document.getElementById('q').value.trim().toLowerCase();
+  const rows = DATA.filter(d => {
+    if (filters.type !== 'all' && d.t !== filters.type) return false;
+    if (filters.rank !== 'all' && d.r !== filters.rank) return false;
+    if (filters.area !== 'all' && d.a !== filters.area) return false;
+    if (q) {
+      const hay = (d.s + ' ' + d.f + ' ' + d.p + ' ' + AREA_LABELS[d.a]).toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  document.getElementById('stats').textContent = `共 ${rows.length} 条结果`;
+  const tbody = document.getElementById('tbody');
+  if (rows.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" class="no-results">未找到匹配结果</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map(d => `
+    <tr>
+      <td><span class="abbr">${esc(d.s)}</span></td>
+      <td><span class="badge badge-${d.r}">${d.r}类</span></td>
+      <td>
+        <span class="tag ${d.t==='conf'?'type-conf':'type-jour'}">${d.t==='conf'?'会议':'期刊'}</span>
+        <span class="tag">${AREA_LABELS[d.a]||d.a}</span>
+      </td>
+      <td style="color:var(--color-text-secondary)">${esc(d.p)}</td>
+      <td><div class="full">${esc(d.f)}</div></td>
+    </tr>`).join('');
+}
+
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+render();
+</script>
